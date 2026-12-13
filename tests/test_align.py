@@ -2,7 +2,14 @@ from functools import partial
 
 import pytest
 
-from kaldialign import align, batch_error_rate, bootstrap_wer_ci, edit_distance
+from kaldialign import (
+    AlignmentSpan,
+    align,
+    align_spans,
+    batch_error_rate,
+    bootstrap_wer_ci,
+    edit_distance,
+)
 
 EPS = "*"
 
@@ -372,3 +379,63 @@ def test_bootstrap_wer_ci_compound():
     ]
     ans = bootstrap_wer_ci(ref, hyp, merge_compounds=True)
     assert ans["wer"] == approx(0.0)
+
+
+@pytest.mark.parametrize("weighted", [False, True])
+@pytest.mark.parametrize("compounds", [False, True])
+@pytest.mark.parametrize(
+    "a,b",
+    [
+        ([], []),
+        ([], ["a", "b"]),
+        (["a", "b"], []),
+        (["it", "it", "it"], ["it", "it"]),
+        (["left", "right"], ["right", "left"]),
+        (["can", "not", "go"], ["cannot", "stop", "now"]),
+        (["icecream", "is", "good"], ["ice", "cream", "is", "good"]),
+        (["多", "言", "語"], ["多言語"]),
+    ],
+)
+def test_spans_recover_original_alignment(a, b, weighted, compounds):
+    spans = align_spans(iter(a), iter(b), weighted, compounds)
+    i = j = 0
+    pairs = []
+    for s in spans:
+        assert (i, j) == (s.ref_start, s.hyp_start)
+        assert s.ref_end > i or s.hyp_end > j
+        assert i <= s.ref_end <= len(a) and j <= s.hyp_end <= len(b)
+        pairs.append(
+            (
+                " ".join(a[i : s.ref_end]) if i < s.ref_end else "*",
+                " ".join(b[j : s.hyp_end]) if j < s.hyp_end else "*",
+            )
+        )
+        i, j = s.ref_end, s.hyp_end
+    assert (i, j) == (len(a), len(b))
+    assert pairs == align(a, b, "*", weighted, compounds)
+
+
+def test_ambiguous_rendering():
+    # The strings rendered by align() are identical for the two inputs.
+    one = ["ice cream"]
+    two = ["ice", "cream"]
+    hyp = ["icecream"]
+    assert align(one, hyp, "*", False, True) == align(two, hyp, "*", False, True)
+    assert align_spans(one, hyp, merge_compounds=True) == [AlignmentSpan(0, 1, 0, 1)]
+    assert align_spans(two, hyp, merge_compounds=True) == [AlignmentSpan(0, 2, 0, 1)]
+
+
+def test_integer_symbols_and_gaps():
+    assert align_spans([1, 2], [1, 7, 2]) == [(0, 1, 0, 1), (1, 1, 1, 2), (1, 2, 2, 3)]
+    assert align_spans([1, 7, 2], [1, 2]) == [(0, 1, 0, 1), (1, 2, 1, 1), (2, 3, 1, 2)]
+
+
+def test_repetition_tie_is_the_native_tie():
+    assert align_spans(["a", "a"], ["a"]) == [(0, 1, 0, 1), (1, 2, 1, 1)]
+
+
+@pytest.mark.parametrize("weighted", [False, True])
+def test_empty_token_is_consumed_even_when_not_displayed(weighted):
+    a, b = ["", "a", ""], ["a", ""]
+    assert align(a, b, "*", weighted, True) == [("a", "a"), ("", "")]
+    assert align_spans(a, b, weighted, True) == [(0, 2, 0, 1), (2, 3, 1, 2)]

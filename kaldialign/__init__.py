@@ -1,7 +1,17 @@
 import math
 import random
 from importlib.metadata import PackageNotFoundError, version
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple, TypeVar, Union
+from typing import (
+    Dict,
+    Iterable,
+    List,
+    NamedTuple,
+    Optional,
+    Sequence,
+    Tuple,
+    TypeVar,
+    Union,
+)
 
 import _kaldialign
 
@@ -158,6 +168,52 @@ def align(
         eps_int = sym2int[eps_symbol]
         alignment = _kaldialign.align(ai, bi, eps_int, sclite_mode)
         return [(int2sym[a], int2sym[b]) for a, b in alignment]
+
+
+class AlignmentSpan(NamedTuple):
+    """Half-open slices into the original reference and hypothesis."""
+
+    ref_start: int
+    ref_end: int
+    hyp_start: int
+    hyp_end: int
+
+
+def align_spans(
+    ref: Iterable[Symbol],
+    hyp: Iterable[Symbol],
+    sclite_mode: bool = False,
+    merge_compounds: bool = False,
+) -> List[AlignmentSpan]:
+    """
+    Return the input positions of each step of :func:`align`, in the same order.
+
+    The endpoints are zero-based and exclusive on the right. An insertion
+    has an empty reference slice, a deletion has an empty hypothesis slice,
+    and a compound match can consume several input tokens on one side.
+    No padding symbol is needed. Positions refer to items in the supplied
+    iterables, before any conversion of those items to strings.
+
+    >>> align_spans(["ice", "cream"], ["icecream"], merge_compounds=True)
+    [AlignmentSpan(ref_start=0, ref_end=2, hyp_start=0, hyp_end=1)]
+    """
+    ref, hyp = list(ref), list(hyp)
+    if merge_compounds:
+        endpoints = _kaldialign.align_endpoints_compound(
+            list(map(str, ref)), list(map(str, hyp)), sclite_mode
+        )
+    else:
+        codes = {v: i for i, v in enumerate(sorted(set(ref) | set(hyp)))}
+        endpoints = _kaldialign.align_endpoints(
+            [codes[v] for v in ref], [codes[v] for v in hyp], sclite_mode
+        )
+
+    i = j = 0
+    spans = []
+    for a, b in endpoints:
+        spans.append(AlignmentSpan(i, a, j, b))
+        i, j = a, b
+    return spans
 
 
 def bootstrap_wer_ci(

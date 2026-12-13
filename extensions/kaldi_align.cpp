@@ -77,18 +77,20 @@ int LevenshteinEditDistance(const std::vector<int> &ref,
 }
 
 
-int LevenshteinAlignment(const std::vector<int> &a,
-                          const std::vector<int> &b,
-                          int eps_symbol,
-                          const bool sclite_mode,
-                          std::vector<std::pair<int, int> > *output) {
+static int LevenshteinAlignmentImpl(
+    const std::vector<int> &a,
+    const std::vector<int> &b,
+    int eps_symbol,
+    const bool sclite_mode,
+    std::vector<std::pair<int, int> > *output,
+    AlignmentEnds *ends) {
   // Check inputs:
-  {
-    assert(output != NULL);
+  assert(output || ends);
+  if (output) {
     for (size_t i = 0; i < a.size(); i++) assert(a[i] != eps_symbol);
     for (size_t i = 0; i < b.size(); i++) assert(b[i] != eps_symbol);
   }
-  output->clear();
+  if (output) output->clear();
 
   int ins_cost, del_cost, sub_cost;
   if (sclite_mode) {
@@ -146,6 +148,12 @@ int LevenshteinAlignment(const std::vector<int> &a,
         }
       }
     }
+    if (ends) {
+      ends->emplace_back(m, n);
+      m = last_m;
+      n = last_n;
+      continue;
+    }
     int a_sym, b_sym;
     a_sym = (last_m == m ? eps_symbol : a[last_m]);
     b_sym = (last_n == n ? eps_symbol : b[last_n]);
@@ -153,8 +161,24 @@ int LevenshteinAlignment(const std::vector<int> &a,
     m = last_m;
     n = last_n;
   }
-  ReverseVector(output);
+  if (output) ReverseVector(output);
+  if (ends) ReverseVector(ends);
   return e[M][N];
+}
+
+int LevenshteinAlignment(const std::vector<int> &a,
+                          const std::vector<int> &b,
+                          int eps_symbol,
+                          const bool sclite_mode,
+                          std::vector<std::pair<int, int> > *output) {
+  return LevenshteinAlignmentImpl(a, b, eps_symbol, sclite_mode, output, nullptr);
+}
+
+AlignmentEnds AlignmentEndpoints(const std::vector<int> &a,
+                                 const std::vector<int> &b, bool sclite_mode) {
+  AlignmentEnds ends;
+  LevenshteinAlignmentImpl(a, b, 0, sclite_mode, nullptr, &ends);
+  return ends;
 }
 
 int LevenshteinEditDistanceCompound(
@@ -261,15 +285,16 @@ int LevenshteinEditDistanceCompound(
 }
 
 
-int LevenshteinAlignmentCompound(
+static int LevenshteinAlignmentCompoundImpl(
     const std::vector<std::string> &a,
     const std::vector<std::string> &b,
     const std::string &eps_symbol,
     const bool sclite_mode,
-    std::vector<std::pair<std::string, std::string>> *output) {
+    std::vector<std::pair<std::string, std::string>> *output,
+    AlignmentEnds *ends) {
 
-  assert(output != NULL);
-  output->clear();
+  assert(output || ends);
+  if (output) output->clear();
 
   int ins_cost, del_cost, sub_cost;
   if (sclite_mode) {
@@ -358,6 +383,12 @@ int LevenshteinAlignmentCompound(
   while (m != 0 || n != 0) {
     size_t pm = bp[m][n].prev_m;
     size_t pn = bp[m][n].prev_n;
+    if (ends) {
+      ends->emplace_back(m, n);
+      m = pm;
+      n = pn;
+      continue;
+    }
     size_t ref_consumed = m - pm;
     size_t hyp_consumed = n - pn;
 
@@ -386,8 +417,26 @@ int LevenshteinAlignmentCompound(
     m = pm;
     n = pn;
   }
-  ReverseVector(output);
+  if (output) ReverseVector(output);
+  if (ends) ReverseVector(ends);
   return e[M][N];
+}
+
+int LevenshteinAlignmentCompound(
+    const std::vector<std::string> &a,
+    const std::vector<std::string> &b,
+    const std::string &eps_symbol,
+    const bool sclite_mode,
+    std::vector<std::pair<std::string, std::string>> *output) {
+  return LevenshteinAlignmentCompoundImpl(a, b, eps_symbol, sclite_mode, output, nullptr);
+}
+
+AlignmentEnds AlignmentEndpointsCompound(const std::vector<std::string> &a,
+                                         const std::vector<std::string> &b,
+                                         bool sclite_mode) {
+  AlignmentEnds ends;
+  LevenshteinAlignmentCompoundImpl(a, b, "", sclite_mode, nullptr, &ends);
+  return ends;
 }
 
 
