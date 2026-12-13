@@ -44,6 +44,27 @@ ali = align(a, b, EPS)
 assert ali == [('a', 'a'), ('b', 's'), (EPS, 'x'), ('c', 'c')]
 ```
 
+### Alignment positions
+
+`align_spans` returns a pair of half-open ranges per alignment step.
+The positions index the input sequences, so you can look up timestamps
+even when the same word occurs more than once. An insertion has an empty
+reference range and a deletion has an empty hypothesis range. The function
+uses the same tie rules as `align` and accepts `sclite_mode` and
+`merge_compounds`. It needs no blank symbol.
+
+```python
+from kaldialign import align_spans
+
+ref = ["ice", "cream", "today"]
+hyp = ["icecream", "please", "today"]
+steps = align_spans(ref, hyp, merge_compounds=True)
+assert steps == [(0, 2, 0, 1), (2, 2, 1, 2), (2, 3, 2, 3)]
+join = steps[0]
+assert ref[join.ref_start:join.ref_end] == ["ice", "cream"]
+assert hyp[join.hyp_start:join.hyp_end] == ["icecream"]
+```
+
 ### Edit distance
 
 `edit_distance(ref, hyp)` - used to obtain the total edit distance, as well as the number of insertions, deletions and substitutions.

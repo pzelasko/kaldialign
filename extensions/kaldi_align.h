@@ -63,6 +63,17 @@ int LevenshteinAlignmentCompound(
     std::vector<std::pair<std::string, std::string>> *output);
 
 
+// Exclusive reference and hypothesis end positions in traceback order,
+// reversed to match the forward order returned by the alignment functions.
+using AlignmentEnds = std::vector<std::pair<size_t, size_t>>;
+
+AlignmentEnds AlignmentEndpoints(const std::vector<int> &a,
+                                 const std::vector<int> &b, bool sclite_mode);
+
+AlignmentEnds AlignmentEndpointsCompound(const std::vector<std::string> &a,
+                                         const std::vector<std::string> &b,
+                                         bool sclite_mode);
+
 namespace internal{
     std::vector<std::pair<int, int>> GetEdits(
         const std::vector<std::vector<int>> &refs,
